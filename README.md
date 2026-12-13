@@ -2,7 +2,8 @@
 
 # Tefnut
 
-<img src='https://upload.wikimedia.org/wikipedia/commons/thumb/e/e1/Shu_with_feather.svg/640px-Shu_with_feather.svg.png' width='100'>
+<img width="513" height="900" alt="image" src="https://github.com/user-attachments/assets/dffa7b63-ce5e-4317-b0bc-57fc9d10604f" />
+
 
 `Tefnut (tfnwt) is a deity of moisture, moist air, dew and rain in Ancient Egyptian religion.` - [Wikipedia](https://en.wikipedia.org/wiki/Tefnut)
 
