@@ -8,7 +8,7 @@ if ! command -v uv >/dev/null 2>&1; then
   export PATH="${HOME}/.local/bin:${PATH}"
 fi
 
-uv python install 3.14
+uv python install
 
 uv sync --extra dev
 uv run pre-commit install
