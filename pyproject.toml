@@ -1,6 +1,6 @@
 [project]
 name = "tefnut"
-version = "1.4.1"
+version = "1.5.0"
 description = "Tefnut is a control system to manage central humidificatior."
 readme = "README.md"
 requires-python = ">=3.15.3,<3.16"
