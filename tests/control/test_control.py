@@ -62,7 +62,12 @@ def current_values():
 
 
 @pytest.fixture
-def control():
+def control(requests_mock):
+    settings.set("GENERAL.mode", "AUTO")
+    settings.set("GENERAL.auto_delta", 0)
+    settings.set("GENERAL.deadband", 2)
+    settings.set("GENERAL.manual_target", 40)
+    settings.set("GENERAL.window_profile", "standard")
     return tef_control.TefnutController()
 
 
@@ -213,104 +218,86 @@ def test_none_humidity_time(control, current_values, state):
     assert init_time - 100 == control.state["humidity time"]
 
 
-def test_auto_calculation_logic(control):
-    assert control.compute_automated_target(-31) == 15
-    assert control.compute_automated_target(-30) is None
-    assert control.compute_automated_target(-29) == 20
-
-    assert control.compute_automated_target(-26) == 20
-    assert control.compute_automated_target(-25) is None
-    assert control.compute_automated_target(-24) == 25
-
-    assert control.compute_automated_target(-21) == 25
-    assert control.compute_automated_target(-20) is None
-    assert control.compute_automated_target(-19) == 30
-
-    assert control.compute_automated_target(-16) == 30
-    assert control.compute_automated_target(-15) is None
-    assert control.compute_automated_target(-14) == 35
-
-    assert control.compute_automated_target(-11) == 35
-    assert control.compute_automated_target(-10) is None
-    assert control.compute_automated_target(-9) == 40
-
-    assert control.compute_automated_target(4) == 40
-    assert control.compute_automated_target(5) is None
-    assert control.compute_automated_target(6) == 45
-    assert control.compute_automated_target(7) == 45
-
-
-def test_auto_calculation_logic_with_negative_delta(control):
-    settings.set("GENERAL.auto_delta", -2, persist=False)
-
-    assert control.compute_automated_target(-31) == 15 - 2
-    assert control.compute_automated_target(-30) is None
-    assert control.compute_automated_target(-29) == 20 - 2
-
-    assert control.compute_automated_target(-26) == 20 - 2
-    assert control.compute_automated_target(-25) is None
-    assert control.compute_automated_target(-24) == 25 - 2
-
-    assert control.compute_automated_target(-21) == 25 - 2
-    assert control.compute_automated_target(-20) is None
-    assert control.compute_automated_target(-19) == 30 - 2
-
-    assert control.compute_automated_target(-16) == 30 - 2
-    assert control.compute_automated_target(-15) is None
-    assert control.compute_automated_target(-14) == 35 - 2
-
-    assert control.compute_automated_target(-11) == 35 - 2
-    assert control.compute_automated_target(-10) is None
-    assert control.compute_automated_target(-9) == 40 - 2
-
-    assert control.compute_automated_target(4) == 40 - 2
-    assert control.compute_automated_target(5) is None
-    assert control.compute_automated_target(6) == 45 - 2
-    assert control.compute_automated_target(7) == 45 - 2
-
-    settings.set("GENERAL.auto_delta", 0, persist=False)
+@pytest.mark.parametrize(
+    ("temperature", "expected"),
+    [
+        (-50, 9),
+        (-40, 9),
+        (-35, 12),
+        (-30, 15),
+        (-25, 19),
+        (-20.5, 22.6),
+        (-20, 23),
+        (-19.5, 23.6),
+        (-15, 29),
+        (-10, 35),
+        (-9.75, 35.25),
+        (-5, 40),
+        (0, 40),
+        (5, 40),
+        (5.5, 40.5),
+        (10, 45),
+        (20, 45),
+    ],
+)
+def test_standard_curve(control, temperature, expected):
+    assert control.compute_automated_target(temperature) == expected
 
 
-def test_auto_calculation_logic_with_positive_delta(control):
-    settings.set("GENERAL.auto_delta", 2, persist=False)
-
-    assert control.compute_automated_target(-31) == 15 + 2
-    assert control.compute_automated_target(-30) is None
-    assert control.compute_automated_target(-29) == 20 + 2
-
-    assert control.compute_automated_target(-26) == 20 + 2
-    assert control.compute_automated_target(-25) is None
-    assert control.compute_automated_target(-24) == 25 + 2
-
-    assert control.compute_automated_target(-21) == 25 + 2
-    assert control.compute_automated_target(-20) is None
-    assert control.compute_automated_target(-19) == 30 + 2
-
-    assert control.compute_automated_target(-16) == 30 + 2
-    assert control.compute_automated_target(-15) is None
-    assert control.compute_automated_target(-14) == 35 + 2
-
-    assert control.compute_automated_target(-11) == 35 + 2
-    assert control.compute_automated_target(-10) is None
-    assert control.compute_automated_target(-9) == 40 + 2
-
-    assert control.compute_automated_target(4) == 40 + 2
-    assert control.compute_automated_target(5) is None
-    assert control.compute_automated_target(6) == 45 + 2
-    assert control.compute_automated_target(7) == 45 + 2
-
-    settings.set("GENERAL.auto_delta", 0, persist=False)
+@pytest.mark.parametrize(("delta", "expected"), [(-2, 20.6), (2, 24.6), (None, 22.6)])
+def test_auto_delta(control, delta, expected):
+    settings.set("GENERAL.auto_delta", delta)
+    assert control.compute_automated_target(-20.5) == expected
 
 
-def test_auto_calculation_logic_with_missing_delta(control):
-    settings.set("GENERAL.auto_delta", None, persist=False)
+def test_negative_delta_cannot_produce_negative_rh(control):
+    settings.set("GENERAL.auto_delta", -20)
+    assert control.compute_automated_target(-40) == 0
 
-    assert control.compute_automated_target(-31) == 15
 
-    settings.set("GENERAL.auto_delta", 0, persist=False)
+@pytest.mark.parametrize(
+    ("profile", "expected"),
+    [
+        ("energy_efficient", [15, 25, 35, 40, 40, 45]),
+        ("unknown", [9, 15, 23, 35, 40, 45]),
+        (None, [9, 15, 23, 35, 40, 45]),
+    ],
+)
+def test_window_profile(control, profile, expected):
+    settings.set("GENERAL.window_profile", profile)
+    controller = tef_control.TefnutController()
+    temperatures = [-40, -30, -20, -10, 0, 10]
+    assert [controller.compute_automated_target(t) for t in temperatures] == expected
+
+
+@pytest.mark.parametrize(
+    ("temperature", "limit"), [(-40, 12), (-30, 18), (-20, 26), (-10, 38)]
+)
+def test_standard_profile_stops_at_nrcan_limit(
+    control, state_with_data, temperature, limit
+):
+    control.state = state_with_data
+    control.state["target_temp"] = temperature
+    control.state["humidity"] = limit
+    control.state["state"] = tef_control.STATE.ON
+    control.humidifier.turn_on()
+    assert control.humidifier_controller() == 2
+    assert control.humidifier.get_value() == tef_control.STATE.OFF
+
+
+def test_fractional_target_and_configured_deadband(control, state_with_data):
+    settings.set("GENERAL.deadband", 1.5)
+    control.state = state_with_data
+    control.state["target_temp"] = 5.5
+    control.state["target_humidity"] = 55
+    for humidity, action in [(39, 0), (38, 1), (42, 0), (43, 2)]:
+        control.state["humidity"] = humidity
+        assert control.humidifier_controller() == action
+        assert control.state["target_humidity"] == 40.5
 
 
 def test_manual_high_humid_stopping(control, state_with_data):
+    settings.set("GENERAL.mode", "MANUAL")
     state_with_data["mode"] = tef_control.MODE.MANUAL
     state_with_data["state"] = tef_control.STATE.ON
     control.humidifier.turn_on()
@@ -322,6 +309,7 @@ def test_manual_high_humid_stopping(control, state_with_data):
 
 
 def test_manual_high_keep_humid_off(control, state_with_data):
+    settings.set("GENERAL.mode", "MANUAL")
     state_with_data["mode"] = tef_control.MODE.MANUAL
     state_with_data["state"] = tef_control.STATE.OFF
     control.state = state_with_data
@@ -330,6 +318,7 @@ def test_manual_high_keep_humid_off(control, state_with_data):
 
 
 def test_manual_low_keep_humid_on(control, state_with_data):
+    settings.set("GENERAL.mode", "MANUAL")
     state_with_data["mode"] = tef_control.MODE.MANUAL
     state_with_data["state"] = tef_control.STATE.ON
     state_with_data["humidity"] = 20
@@ -340,6 +329,7 @@ def test_manual_low_keep_humid_on(control, state_with_data):
 
 
 def test_manual_too_humid_starting(control, state_with_data):
+    settings.set("GENERAL.mode", "MANUAL")
     state_with_data["mode"] = tef_control.MODE.MANUAL
     state_with_data["state"] = tef_control.STATE.OFF
     state_with_data["humidity"] = 20
@@ -445,6 +435,18 @@ def test_auto_low_humid_starting(control, state_with_data):
     control.state = state_with_data
     assert control.humidifier_controller() == 1
     assert control.state["state"] == tef_control.STATE.ON
+
+
+def test_humidifier_fails_to_start(control, state_with_data, caplog):
+    control.state = state_with_data
+    control.state["humidity"] = 10
+
+    with patch.object(control.humidifier, "turn_on") as turn_on:
+        assert control.humidifier_controller() == -6
+
+    turn_on.assert_called_once_with()
+    assert control.humidifier.get_value() == tef_control.STATE.OFF
+    assert "Humidifier and Logic are not in sync" in caplog.messages
 
 
 def test_auto_low_keep_humid_on(control, state_with_data):
@@ -662,29 +664,82 @@ def test_off_mode_from_off(control, state_with_data):
     assert control.state["state"] == tef_control.STATE.OFF
 
 
-def test_dead_temp_band(control, state_with_data):
-    state_with_data["target_humidity"] = 55
-    state_with_data["target_temp"] = 5.5  # deadspot
+@pytest.mark.parametrize(
+    ("temperature", "previous", "ceiling", "expected"),
+    [(-35, 40, 30, 12), (-10, 17, 30, 17), (0, 40, 18, 18), (0, 40, None, 20)],
+)
+def test_weather_emergency_ceiling(
+    control, state_with_data, temperature, previous, ceiling, expected
+):
+    settings.set("GENERAL.emergency_target", ceiling)
     control.state = state_with_data
-    control.humidifier_controller()
-    assert control.state["target_humidity"] == 55
+    control.state["target_temp"] = temperature
+    control.state["target_humidity"] = previous
+    control.state["temp delay"] = tef_control.TEMP_EMERGENCY_DELAY
+
+    assert control.humidifier_controller() == -5
+    assert control.state["target_humidity"] == expected
+    assert settings.get("GENERAL.mode") == "AUTO"
+    settings.set("GENERAL.auto_delta", 5)
+    assert control.humidifier_controller() == 0
+    assert control.state["target_humidity"] == expected
 
 
-def test_dead_temp_band_int(control, state_with_data):
-    state_with_data["target_humidity"] = 55
-    state_with_data["target_temp"] = -10  # deadspot
-    control.state = state_with_data
-    control.humidifier_controller()
-    assert control.state["target_humidity"] == 55
+def test_weather_outage_and_recovery(control, current_values):
+    settings.set("GENERAL.emergency_target", 20)
+    current_values.update(current_temp=-19, future_temp=-22, target_temp=-20.5)
+    control.data_collection_logic(current_values)
+    assert control.state["target_humidity"] == 22.6
 
+    control.state["temp delay"] = tef_control.TEMP_EMERGENCY_DELAY - 1
+    failed = dict(current_values, current_temp=None, future_temp=None, target_temp=None)
+    control.data_collection_logic(failed)
+    assert control.state["mode"] == tef_control.MODE.AUTO
+    assert control.state["target_humidity"] == 22.6
 
-def test_valid_temp_change_humidity(control, state_with_data):
-    settings.set("GENERAL.mode", "AUTO", persist=False)
-    state_with_data["target_humidity"] = 55
-    state_with_data["target_temp"] = -5  # valid spot
-    control.state = state_with_data
-    control.humidifier_controller()
+    control.state["temp delay"] += 1
+    control.data_collection_logic(failed)
+    assert control.state["mode"] == tef_control.MODE.TEMP_EMERGENCY
+    assert control.state["target_humidity"] == 20
+
+    current_values.update(current_temp=0, future_temp=1, target_temp=0)
+    control.data_collection_logic(current_values)
+    assert control.state["mode"] == tef_control.MODE.AUTO
     assert control.state["target_humidity"] == 40
+
+
+@pytest.mark.parametrize("invalid", [float("nan"), -1, 101, "10", False])
+def test_invalid_humidity_cannot_refresh_stale_reading(
+    control, current_values, invalid
+):
+    current_values["humidity"] = 10
+    control.data_collection_logic(current_values)
+    assert control.state["state"] == tef_control.STATE.ON
+
+    control.state["humidity delay"] = tef_control.HUMIDITY_EMERGENCY_DELAY
+    current_values["humidity"] = invalid
+    control.data_collection_logic(current_values)
+    assert control.state["humidity"] == 10
+    assert control.state["mode"] == tef_control.MODE.NO_HUMIDITY
+    assert control.humidifier.get_value() == tef_control.STATE.OFF
+
+
+def test_stale_indoor_reading_shuts_off_immediately(control, current_values):
+    current_values["humidity"] = 10
+    control.data_collection_logic(current_values)
+    assert control.state["state"] == tef_control.STATE.ON
+
+    current_values["humidity freshness"] = (
+        time.time() - tef_control.HUMIDITY_EMERGENCY_DELAY
+    )
+    control.data_collection_logic(current_values)
+    assert control.state["mode"] == tef_control.MODE.NO_HUMIDITY
+    assert control.state["state"] == tef_control.STATE.OFF
+
+    current_values["humidity freshness"] = time.time()
+    control.data_collection_logic(current_values)
+    assert control.state["mode"] == tef_control.MODE.AUTO
+    assert control.state["state"] == tef_control.STATE.ON
 
 
 def test_is_active(control):
@@ -798,6 +853,5 @@ def test_from_manual_to_auto(control, state_with_data):
     assert control.state["target_humidity"] == 60
 
     settings.set("GENERAL.mode", "AUTO", persist=False)
-    assert control.humidifier_controller(force=True) == 2
-    print(control.state)
+    assert control.humidifier_controller() == 2
     assert control.state["target_humidity"] == 35

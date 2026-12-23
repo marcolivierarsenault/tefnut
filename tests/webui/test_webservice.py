@@ -13,7 +13,8 @@ from tefnut.utils.setting import settings
 
 
 @pytest.fixture()
-def control():
+def control(requests_mock):
+    settings.set("GENERAL.window_profile", "standard")
     control = ctl.TefnutController()
     control.state["current_temp"] = 10
     control.state["future_temp"] = 20
@@ -136,6 +137,15 @@ class TestWebserviceReturn:
 
 
 class TestChangeState:
+    def test_switch_to_auto_at_fractional_temperature(self, client, control):
+        control.state["mode"] = MODE.MANUAL
+        control.state["target_temp"] = -20.5
+        control.state["target_humidity"] = 55
+        settings.set("GENERAL.auto_delta", 0)
+        response = client.post("/state", json={"mode": "AUTO"})
+        assert response.json["mode"] == "AUTO"
+        assert response.json["target_humidity"] == 22.6
+
     def test_post_get_state_change_mode_auto_to_manual(self, client, control):
         control.state["mode"] = MODE.AUTO
         settings.set("GENERAL.mode", MODE.AUTO.name, persist=False)
@@ -315,7 +325,8 @@ class TestFramework:
     @patch("tefnut.webui.webservice.atexit.register")
     @patch("tefnut.webui.webservice.control.TefnutController")
     def test_loading_job(self, atexit, tefnut_controller, app):
-        webservice.load_application()
+        with patch("tefnut.webui.webservice.configure_logger"):
+            webservice.load_application()
         atexit.assert_called_once()
         tefnut_controller.assert_called_once()
         assert webservice.sha != ""
