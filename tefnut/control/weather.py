@@ -54,7 +54,11 @@ def get_temperature():
                 or not 0 <= outdoor_humid <= 100
             ):
                 raise ValueError("Invalid current weather")
-            logger.debug(current)
+            logger.debug(
+                "Current weather parsed: temp=%s°C humidity=%s%%",
+                current_temp,
+                outdoor_humid,
+            )
         except Exception as e:
             logger.warning(" Weather parsing JSON error", exc_info=e)
             return (None, None, None, None)
