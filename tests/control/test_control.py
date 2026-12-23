@@ -437,6 +437,18 @@ def test_auto_low_humid_starting(control, state_with_data):
     assert control.state["state"] == tef_control.STATE.ON
 
 
+def test_humidifier_fails_to_start(control, state_with_data, caplog):
+    control.state = state_with_data
+    control.state["humidity"] = 10
+
+    with patch.object(control.humidifier, "turn_on") as turn_on:
+        assert control.humidifier_controller() == -6
+
+    turn_on.assert_called_once_with()
+    assert control.humidifier.get_value() == tef_control.STATE.OFF
+    assert "Humidifier and Logic are not in sync" in caplog.messages
+
+
 def test_auto_low_keep_humid_on(control, state_with_data):
     settings.set("GENERAL.mode", "AUTO", persist=False)
     state_with_data["state"] = tef_control.STATE.ON
