@@ -14,14 +14,8 @@ api_key = settings.get("WEATHER.api_key")
 lat = settings.get("WEATHER.lat")
 lon = settings.get("WEATHER.lon")
 
-current_temp_url = (
-    "https://api.openweathermap.org/data/2.5/weather?lat=%s&lon=%s&appid=%s&units=metric"
-    % (lat, lon, api_key)
-)
-future_temp_url = (
-    "https://api.openweathermap.org/data/2.5/forecast?lat=%s&lon=%s&appid=%s&units=metric"
-    % (lat, lon, api_key)
-)
+current_temp_url = "https://api.openweathermap.org/data/2.5/weather"
+future_temp_url = "https://api.openweathermap.org/data/2.5/forecast"
 
 
 def get_temperature():
@@ -30,9 +24,10 @@ def get_temperature():
 
     current_temp = None
     outdoor_humid = None
+    params = {"lat": lat, "lon": lon, "appid": api_key, "units": "metric"}
     try:
-        response = requests.get(current_temp_url, timeout=10)
-        logger.debug(response)
+        response = requests.get(current_temp_url, params=params, timeout=10)
+        logger.debug("Current weather API response status: %d", response.status_code)
     except Exception as e:
         logger.warning("Get Weather HTTP error", exc_info=e)
         return (None, None, None, None)
@@ -62,8 +57,8 @@ def get_temperature():
     # future temp
     future_temp = None
     try:
-        response = requests.get(future_temp_url, timeout=10)
-        logger.debug(response)
+        response = requests.get(future_temp_url, params=params, timeout=10)
+        logger.debug("Forecast API response status: %d", response.status_code)
     except Exception as e:
         logger.warning("Get Weather forecast HTTP error", exc_info=e)
         return (None, None, None, None)
