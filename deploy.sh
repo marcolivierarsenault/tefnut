@@ -4,12 +4,10 @@ set -euo pipefail
 
 echo Deploying code $1 | ts
 
+/home/marco/.local/bin/uv python install >/dev/null
 
 echo stopping service | ts
 sudo systemctl stop tefnut.service
-
-
-/home/marco/.local/bin/uv python install 3.14 >/dev/null
 
 /home/marco/.local/bin/uv sync --extra rpi
 
