@@ -1,5 +1,6 @@
 import time
 
+import pytest
 import requests
 
 from tefnut.control.weather import calculate_target, get_temperature
@@ -81,4 +82,26 @@ def test_timeout_current(requests_mock):
 def test_timeout_future(requests_mock):
     requests_mock.get(current_temp_url, json={"main": {"temp": 10, "humidity": 60}})
     requests_mock.get(future_temp_url, exc=requests.exceptions.ConnectTimeout)
+    assert get_temperature() == (None, None, None, None)
+
+
+@pytest.mark.parametrize(
+    ("current", "forecast", "humidity"),
+    [
+        (None, 10, 60),
+        (10, 10, 101),
+        (True, 10, 60),
+        (10, None, 60),
+        (10, float("nan"), 60),
+        (10, 5, None),
+    ],
+)
+def test_invalid_weather_is_unavailable(requests_mock, current, forecast, humidity):
+    requests_mock.get(
+        current_temp_url, json={"main": {"temp": current, "humidity": humidity}}
+    )
+    requests_mock.get(
+        future_temp_url,
+        json={"list": [{"dt": time.time() + 7200, "main": {"temp": forecast}}]},
+    )
     assert get_temperature() == (None, None, None, None)

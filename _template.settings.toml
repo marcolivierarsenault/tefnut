@@ -8,7 +8,10 @@ url = "http://127.0.0.1:3100/loki/api/v1/push"
 loglevel = "INFO"
 mode = "AUTO"
 manual_target = 40
-emergency_target = 30
+# AUTO uses the lower of this ceiling and the last target during weather outages.
+emergency_target = 20
+# Choose "standard" or "energy_efficient" for the coldest windows in the house.
+window_profile = "standard"
 deadband = 2
 humidifier = "pi"
 auto_delta = 0

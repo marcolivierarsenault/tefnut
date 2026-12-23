@@ -1,6 +1,7 @@
 import json
 import logging
 import time
+from math import isfinite
 
 import requests
 
@@ -24,17 +25,7 @@ future_temp_url = (
 
 
 def get_temperature():
-    """
-    This fetches the current weather and the 3 hour forcast.
-    To save a bit on humidifier, we will not increase humidity if forecast shows that it will be a lot colder in 3 hours
-
-    The target temperature represent the coldest value between current temperature and half way between current and
-    forecasted temp
-
-    return:
-        tupple
-        (current_temperature, 3_hour_forecast, target temperature)
-    """
+    """Return current, forecast and control temperatures (°C), and outdoor RH."""
     # current temp
 
     current_temp = None
@@ -53,9 +44,17 @@ def get_temperature():
         return (None, None, None, None)
     else:
         try:
-            current_temp = json.loads(response.text)["main"]["temp"]
-            outdoor_humid = json.loads(response.text)["main"]["humidity"]
-            logger.debug(json.loads(response.text))
+            current = json.loads(response.text)["main"]
+            current_temp = current["temp"]
+            outdoor_humid = current["humidity"]
+            if (
+                type(current_temp) not in (int, float)
+                or not isfinite(current_temp)
+                or type(outdoor_humid) not in (int, float)
+                or not 0 <= outdoor_humid <= 100
+            ):
+                raise ValueError("Invalid current weather")
+            logger.debug(current)
         except Exception as e:
             logger.warning(" Weather parsing JSON error", exc_info=e)
             return (None, None, None, None)
@@ -89,6 +88,8 @@ def get_temperature():
                 # Take second record, we are in the second 1.5 hour of the window
                 future_temp = response["list"][1]["main"]["temp"]
                 logger.debug("Taking second forecast")
+            if type(future_temp) not in (int, float) or not isfinite(future_temp):
+                raise ValueError("Invalid forecast temperature")
         except Exception as e:
             logger.warning(" Weather forecast parsing JSON error", exc_info=e)
             return (None, None, None, None)
@@ -101,5 +102,6 @@ def get_temperature():
     )
 
 
-def calculate_target(current_temp, future_temp):
-    return min(current_temp, current_temp - (current_temp - future_temp) / 2)
+def calculate_target(current_temp: float, future_temp: float) -> float:
+    """Anticipate half of a forecast drop without anticipating warming."""
+    return min(current_temp, (current_temp + future_temp) / 2)
