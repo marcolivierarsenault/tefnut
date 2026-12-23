@@ -2,7 +2,7 @@
 
 ## Project Structure & Module Organization
 
-This repository ships a uv-managed Python 3.15.3 service. Entry point `main.py` starts the scheduler and background jobs. Package code in `tefnut/` splits into `control/` (device orchestration, Ecobee clients), `utils/` (shared helpers), and `webui/` (Flask views/assets). Configuration templates sit in `_template.settings.toml` and `misc/`. Tests replicate the layout under `tests/`. Operational scripts (`deploy.sh`, `setup.sh`) and CI settings (`.github/`, `sonar-project.properties`, `codecov.yml`) reside at the root. The `.python-version` file pins the interpreter for uv. Run `uv python install` once to provision it before syncing dependencies.
+This repository ships a uv-managed Python 3.15.3 service. Entry point `main.py` starts the scheduler and background jobs. Package code in `tefnut/` splits into `control/` (device orchestration, Ecobee clients), `utils/` (shared helpers), and `webui/` (Flask views/assets). Configuration templates sit in `_template.settings.toml` and `misc/`. Tests replicate the layout under `tests/`. Operational scripts (`deploy.sh`, `setup.sh`) and CI settings (`.github/`, `codecov.yml`) reside at the root. The `.python-version` file pins the interpreter for uv. Run `uv python install` once to provision it before syncing dependencies.
 
 ## Build, Test, and Development Commands
 
