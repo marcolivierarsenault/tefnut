@@ -14,14 +14,8 @@ api_key = settings.get("WEATHER.api_key")
 lat = settings.get("WEATHER.lat")
 lon = settings.get("WEATHER.lon")
 
-current_temp_url = (
-    "https://api.openweathermap.org/data/2.5/weather?lat=%s&lon=%s&appid=%s&units=metric"
-    % (lat, lon, api_key)
-)
-future_temp_url = (
-    "https://api.openweathermap.org/data/2.5/forecast?lat=%s&lon=%s&appid=%s&units=metric"
-    % (lat, lon, api_key)
-)
+current_temp_url = "https://api.openweathermap.org/data/2.5/weather"
+future_temp_url = "https://api.openweathermap.org/data/2.5/forecast"
 
 
 def get_temperature():
@@ -30,16 +24,18 @@ def get_temperature():
 
     current_temp = None
     outdoor_humid = None
+    params = {"lat": lat, "lon": lon, "appid": api_key, "units": "metric"}
     try:
-        response = requests.get(current_temp_url, timeout=10)
-        logger.debug(response)
+        response = requests.get(current_temp_url, params=params, timeout=10)
     except Exception as e:
-        logger.warning("Get Weather HTTP error", exc_info=e)
+        # Request exceptions can include the full URL and its API key.
+        logger.warning("OpenWeather current request failed (%s)", type(e).__name__)
         return (None, None, None, None)
 
+    logger.debug("Current weather API response status: %d", response.status_code)
     if response.status_code != 200:
         logger.warning(
-            "Error from the OpenWeather API, code code : %d", response.status_code
+            "OpenWeather current request returned HTTP %d", response.status_code
         )
         return (None, None, None, None)
     else:
@@ -56,29 +52,29 @@ def get_temperature():
                 raise ValueError("Invalid current weather")
             logger.debug("Current weather parsed successfully")
         except Exception as e:
-            logger.warning(" Weather parsing JSON error", exc_info=e)
+            logger.warning(
+                "OpenWeather current response parsing failed (%s)", type(e).__name__
+            )
             return (None, None, None, None)
 
     # future temp
     future_temp = None
     try:
-        response = requests.get(future_temp_url, timeout=10)
-        logger.debug(response)
+        response = requests.get(future_temp_url, params=params, timeout=10)
     except Exception as e:
-        logger.warning("Get Weather forecast HTTP error", exc_info=e)
+        logger.warning("OpenWeather forecast request failed (%s)", type(e).__name__)
         return (None, None, None, None)
 
+    logger.debug("Forecast API response status: %d", response.status_code)
     if response.status_code != 200:
         logger.warning(
-            "Error from the OpenWeather forecast API, code code : %d",
-            response.status_code,
+            "OpenWeather forecast request returned HTTP %d", response.status_code
         )
         return (None, None, None, None)
     else:
         try:
             response = json.loads(response.text)
             current_time = int(time.time())
-            logger.debug(response)
             # For some reason the open weather API, seems to be changing prediction in the last 1.5 hours of the 3 h windows
             if (60 * 60 * 1.5) + current_time < response["list"][0]["dt"]:
                 # Take first record, we are in the first 1.5 hour of the window
@@ -91,7 +87,9 @@ def get_temperature():
             if type(future_temp) not in (int, float) or not isfinite(future_temp):
                 raise ValueError("Invalid forecast temperature")
         except Exception as e:
-            logger.warning(" Weather forecast parsing JSON error", exc_info=e)
+            logger.warning(
+                "OpenWeather forecast response parsing failed (%s)", type(e).__name__
+            )
             return (None, None, None, None)
 
     return (

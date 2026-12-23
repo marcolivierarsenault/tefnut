@@ -1,3 +1,4 @@
+import logging
 import time
 
 import pytest
@@ -28,13 +29,18 @@ def test_target_calculation():
     assert calculate_target(-10, -11) == -10.5
 
 
-def test_valide_returns_from_url(requests_mock):
+def test_valide_returns_from_url(requests_mock, caplog):
     requests_mock.get(current_temp_url, json={"main": {"temp": 10, "humidity": 60}})
     requests_mock.get(
         future_temp_url,
-        json={"list": [{"dt": int(time.time()) + 60 * 60 * 2, "main": {"temp": 20}}]},
+        json={
+            "list": [{"dt": int(time.time()) + 60 * 60 * 2, "main": {"temp": 20}}],
+            "city": {"name": "test forecast location"},
+        },
     )
-    assert get_temperature() == (10, 20, 10, 60)
+    with caplog.at_level(logging.DEBUG, logger="main"):
+        assert get_temperature() == (10, 20, 10, 60)
+    assert "test forecast location" not in caplog.text
 
 
 def test_valide_returns_from_url_second_forecast(requests_mock):
@@ -83,6 +89,33 @@ def test_timeout_future(requests_mock):
     requests_mock.get(current_temp_url, json={"main": {"temp": 10, "humidity": 60}})
     requests_mock.get(future_temp_url, exc=requests.exceptions.ConnectTimeout)
     assert get_temperature() == (None, None, None, None)
+
+
+@pytest.mark.parametrize(
+    ("endpoint", "description"), [("weather", "current"), ("forecast", "forecast")]
+)
+def test_http_failure_does_not_log_api_key(
+    requests_mock, monkeypatch, caplog, endpoint, description
+):
+    dummy_key = "dummy-weather-api-key"
+    monkeypatch.setattr("tefnut.control.weather.api_key", dummy_key)
+
+    def fail_request(request, _context):
+        raise requests.exceptions.ConnectionError(f"Connection failed: {request.url}")
+
+    weather_url = "https://api.openweathermap.org/data/2.5/"
+    if endpoint == "forecast":
+        requests_mock.get(
+            f"{weather_url}weather", json={"main": {"temp": 10, "humidity": 60}}
+        )
+    requests_mock.get(f"{weather_url}{endpoint}", text=fail_request)
+
+    with caplog.at_level(logging.WARNING):
+        assert get_temperature() == (None, None, None, None)
+
+    assert requests_mock.last_request.qs["appid"] == [dummy_key]
+    assert dummy_key not in caplog.text
+    assert f"OpenWeather {description} request failed (ConnectionError)" in caplog.text
 
 
 @pytest.mark.parametrize(
