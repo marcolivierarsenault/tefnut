@@ -24,7 +24,7 @@ dependencies = [
     "gunicorn==27.0.1",
     "flask-apscheduler==1.13.1",
     "setuptools==84.2.1",
-    "apscheduler==3.11.3",
+    "apscheduler==3.11.4",
     "werkzeug==3.1.9",
 ]
 
